@@ -4,15 +4,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Manrope:wght@400;700&display=swap"><link rel="stylesheet" href="style.css">
 </head><body>
-<header><b>Packet Journey Simulator</b>
+<header><b>Packet Journey Simulator</b><p class="sub">How a message is sent on a messenger app</p>
 <div class="addbar"><span class="ai"><i>Device type</i><div class="dd" id="ddType"></div></span><span class="ai"><i>Region</i><div class="dd" id="ddReg"></div></span><span class="ai"><i>Connect to</i><div class="dd" id="ddTo"></div></span><span class="ai"><i>Cable</i><div class="dd" id="ddCab"></div></span><button id="addbtn" class="act">Add device</button></div>
 <div class="tools"><button id="lkb">Link mode: off</button><button id="bsave">Save</button><button id="bload">Load</button><button id="brs">Reset</button></div></header>
 <main>
 <section>
 <svg id="svg" viewBox="0 0 1000 560"><g id="gl"></g><circle id="tok" r="9"/></svg>
 <div id="ctl"><button id="pv">Prev</button><button id="pp">Play</button><button id="nx">Next</button><button id="rst">Restart</button>
-<label>Speed <input id="sp" type="range" min=".25" max="4" step=".25" value="1"> <b id="spv">1×</b></label></div>
-<div id="st">Ready</div><div id="tl"></div>
+</div>
+<div id="st">Ready</div><div id="sum"></div><div id="tl"></div>
 </section>
 <section>
 <div class="row"><label>Source<select id="src"></select></label><label>Destination<select id="dst"></select></label>
