@@ -32,7 +32,7 @@ table{border-collapse:collapse;width:100%}td,th{padding:2px 6px;border-bottom:1p
 :root{--bg:#faf8f5;--p:#fff;--p2:#faf8f5;--t:#1a1a1a;--m:#8e817d;--g:#c9a66b;--g2:#f7ebef;--l:rgba(201,166,107,.35);--b:#c88a96;--rose:#c88a96;--rd:#a66974;color-scheme:light}
 body{font-family:"Manrope",system-ui,sans-serif}
 header{justify-content:center;background:transparent;border:0;padding:20px 8px 6px}
-header b{flex-basis:100%;text-align:center;margin:0 0 8px;color:var(--t);font:600 clamp(2.8rem,8vw,5rem)/1 "Cormorant Garamond",Georgia,serif}
+header b{flex-basis:100%;text-align:center;margin:0 0 8px;color:var(--t);font:4rem "Cormorant Garamond",Georgia,serif}
 section{border-radius:12px;box-shadow:0 16px 36px rgba(26,26,26,.07)}
 button{border-radius:999px;padding:7px 14px;border-color:rgba(201,166,107,.55);background:#fff;color:var(--t);font-weight:700;transition:.25s}
 button:hover{background:var(--g2);border-color:var(--b);color:var(--rd)}
