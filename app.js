@@ -1,10 +1,13 @@
 
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const S={nodes:[],links:[],cfg:{satMs:120},seq:1,mc:1};
-let sel=null,lkOn=false,lkFrom=null,drag=null,MSGS=[],ARP={},MT={},curJ=0,JID=0,vw='src',lastTxt='';
+let sel=null,lkOn=false,lkFrom=null,drag=null,MSGS=[],MT={},curJ=0,JID=0,vw='src',lastTxt='';
 const PL={steps:[],idx:-1,run:0,spd:1,playing:false};
 const N=id=>S.nodes.find(n=>n.id===id),LK=id=>S.links.find(l=>l.id===id);
-const ICON={pc:'💻',sw:'🔀',rt:'🌐',sat:'🛰'};
+const ICO={pc:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
+ sw:'<rect x="2.5" y="8" width="19" height="9" rx="2"/><path d="M6.5 11.5v2.5M10.5 11.5v2.5M14.5 11.5v2.5M18 11.5v2.5M7 5l-2.5 3M17 5l2.5 3"/>',
+ rt:'<rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 14V9M17 14V9M7.5 17h.01M11 17h.01M9.6 6.8a3.5 3.5 0 0 1 4.8 0M11 8.8a1.6 1.6 0 0 1 2 0"/>',
+ sat:'<path d="M12 7l5 5-5 5-5-5zM4 4l3 3M20 4l-3 3"/>'};
 const MED={cu:['Ethernet copper cable','Electrical voltages (+5 V = 1, -5 V = 0)','-'],fb:['Optical fiber','Light pulses (ON = 1, OFF = 0)','-'],wf:['Wi-Fi (air)','Radio waves (one frequency = 1, another = 0)','-'],sat:['Satellite radio (Ku-band)','Radio signal','10 Mbps']};
 const delay=l=>l.d!=null?+l.d:l.m==='sat'?S.cfg.satMs:{cu:.1,fb:5,wf:2}[l.m];
 /* ---------- helpers ---------- */
@@ -21,9 +24,8 @@ const port=(n,id)=>'Fa0/'+(S.links.filter(l=>l.a===n.id||l.b===n.id).findIndex(l
 const sub=f=>okip(f.ip)&&okip(f.mask)?n2ip(net(f.ip,f.mask))+'/'+mlen(f.mask):'unset';
 /* ---------- frame builder ---------- */
 function build(m){let body;
- if(m.arp){const a=m.arp;body=[0,1,8,0,6,4,0,a.op,...macb(a.sha),...ipb(a.spa),...macb(a.tha),...ipb(a.tpa)];m.eth.type=0x0806}
- else{const l=m.l4,ip=m.ip,t=l.k==='tcp',pr=t?6:17;
-  const data=l.k==='quic'?[0x40,...l.dcid,...u16(l.pn&65535),0x08,l.sid,...u16(m.pay.length),...m.pay]:[...m.pay];
+ {const l=m.l4,ip=m.ip,t=l.k==='tcp',pr=t?6:17;
+  const data=[...m.pay];
   const len=(t?20:8)+data.length;
   const h=t?[...u16(l.sp),...u16(l.dp),...u32(l.seq),...u32(l.ack),0x50,l.fl,...u16(65535),0,0,0,0]:[...u16(l.sp),...u16(l.dp),...u16(len),0,0];
   let c=csum([...ipb(ip.src),...ipb(ip.dst),0,pr,...u16(len),...h,...data]);if(!t&&!c)c=65535;
@@ -34,13 +36,11 @@ function build(m){let body;
  m.fcs=crc32(f);f.push(...u32(m.fcs).reverse());m.bytes=Uint8Array.from(f);return m}
 function ethL(m){const e=m.eth;return{n:'L2 Data Link',p:'Ethernet frame',f:[['Destination address (MAC)',e.dst],['Source address (MAC)',e.src],['Type','0x0800 (IP)'],['Frame length',m.bytes.length+' bytes'],['CRC','0x'+m.fcs.toString(16).padStart(8,'0')]]}}
 function layers(m,up){
- if(m.arp){const a=m.arp;return[{n:'L2 Data Link',p:'ARP '+(a.op==1?'Request':'Reply'),f:[['Operation',a.op],['Sender MAC',a.sha],['Sender IP',a.spa],['Target MAC',a.tha],['Target IP',a.tpa]]},ethL(m)]}
- const l=m.l4,ip=m.ip,t=l.k==='tcp',q=l.k==='quic',L=[];
+ const l=m.l4,ip=m.ip,t=l.k==='tcp',L=[];
  L.push({n:'L5 Application',p:'Message',f:[['Payload length',m.pay.length+' B'],['Payload (UTF-8 hex)',hx(m.pay).slice(0,90)]]});
  const tf=[['Source Port (ephemeral)',l.sp],['Destination Port (well-known)',l.dp]];
  if(t)tf.push(['Sequence Number',l.seq],['Acknowledgment Number',l.ack]);
  L.push({n:'L4 Transport',p:t?'TCP segment':'UDP user datagram',f:tf});
- if(q)L.push({n:'L4 Transport',p:'QUIC short header + STREAM frame',f:[['Header Form','Short (1-RTT)'],['Destination Conn ID',hx(l.dcid)],['Packet Number',l.pn],['Stream ID',l.sid],['Frame Type','STREAM'],['Encryption','Not simulated']]});
  if(up==='t')return L;
  L.push({n:'L3 Network',p:'IP packet',f:[['Source IP',ip.src],['Destination IP',ip.dst]]});
  L.push(ethL(m));return L}
@@ -70,7 +70,7 @@ function plan(o){
  if(o.dns)P({node:src.id,title:'Application: DNS lookup',cur:'L5',lay:[{n:'L5 Application',p:'DNS: name to IP address',f:[['Name',dst.name.toLowerCase().replace(/\W+/g,'-')+'.chat.local'],['IP address',df.ip]]}]});
  const mss=Math.max(4,o.mss|0||1460),segs=[];
  if(o.proto==='udp')segs.push(by);else for(let i=0;i<by.length;i+=mss)segs.push(by.slice(i,i+mss));
- const sp=49152+rd()%16000,isn=rd(),ssn=rd(),dcid=Array.from({length:8},()=>rd()&255);let off=0,PN=rd()&4095,IDC=rd()&32767;
+ const sp=49152+rd()%16000,isn=rd(),ssn=rd();let off=0,IDC=rd()&32767;
  const ctx={hop:0,lose:-1};
  function l2send(p,ls,m,x){
   for(let i=1;i<p.length;i++){
@@ -84,16 +84,9 @@ function plan(o){
     title='Frame received: '+n.name;if(n.t==='rt')dec.push(['Layers used','3 (Network, Data link, Physical)'])}
    P({node:n.id,from:p[i-1],lk:l.id,dt,title,cur,m,md:l.m,dec})}
   return 1}
- function resolve(at,ifi,nh){const f=at.ifs[ifi],pr=peers(at.id,ifi,o.mode).find(p=>{const g=N(p.n).ifs[p.i];return g&&g.ip===nh});
-  if(!pr)return null;const t=N(pr.n),tf=t.ifs[pr.i],key=at.id+'|'+ifi+'|'+nh,base={path:pr.p,ls:pr.ls,t:pr.n};
-  return{...base,mac:tf.mac};
-  const a1=build({eth:{dst:'ff:ff:ff:ff:ff:ff',src:f.mac},arp:{op:1,sha:f.mac,spa:f.ip,tha:'00:00:00:00:00:00',tpa:nh}});
-  P({node:at.id,title:'ARP: who has '+nh+'?',cur:'L2 Data Link',m:a1,dec:[['ARP cache','miss'],['Request','broadcast ff:ff:ff:ff:ff:ff']]});
-  l2send(pr.p,pr.ls,a1,{lbl:'ARP request'});
-  const a2=build({eth:{dst:f.mac,src:tf.mac},arp:{op:2,sha:tf.mac,spa:nh,tha:f.mac,tpa:f.ip}});
-  P({node:t.id,title:'ARP: reply from '+t.name,cur:'L2 Data Link',m:a2,dec:[['Resolved',nh+' is at '+tf.mac]]});
-  l2send([...pr.p].reverse(),[...pr.ls].reverse(),a2,{lbl:'ARP reply'});
-  ARP[key]=tf.mac;return{...base,mac:tf.mac}}
+ function resolve(at,ifi,nh){const pr=peers(at.id,ifi,o.mode).find(p=>{const g=N(p.n).ifs[p.i];return g&&g.ip===nh});
+  if(!pr)return null;const t=N(pr.n),tf=t.ifs[pr.i],base={path:pr.p,ls:pr.ls,t:pr.n};
+  return{...base,mac:tf.mac}}
  function route(at,ttl){const d=df.ip;
   if(at.t==='pc'){const f=at.ifs[0];
    if(same(f.ip,d,f.mask))return{ifi:0,nh:d,dec:[['Source subnet',sub(f)],['Destination in subnet','yes, local delivery'],['Next hop',d]]};
@@ -101,7 +94,7 @@ function plan(o){
   let b=null;for(const e of R[at.id]||[])if(((ip2n(d)&ip2n(e.mk))>>>0)===e.net&&(!b||e.m>b.m))b=e;
   return b?{ifi:b.ifi,nh:b.via||d,dec:[['Routing table match',n2ip(b.net)+'/'+b.m],['Route',b.via?'via '+b.via:'directly connected'],['Egress','eth'+b.ifi],['Next hop',b.via||d]]}:null}
  function travel(k,att){const pay=segs[k],t=o.proto;
-  const l4=t==='tcp'?{k:'tcp',sp,dp:443,seq:(isn+1+off)>>>0,ack:(ssn+1)>>>0,fl:0x18}:t==='udp'?{k:'udp',sp,dp:443}:{k:'quic',sp,dp:443,dcid,pn:PN++,sid:0};
+  const l4=t==='tcp'?{k:'tcp',sp,dp:443,seq:(isn+1+off)>>>0,ack:(ssn+1)>>>0,fl:0x18}:{k:'udp',sp,dp:443};
   let m=build({eth:{dst:'00:00:00:00:00:00',src:sf.mac},ip:{src:sf.ip,dst:df.ip,ttl:64,id:IDC++},l4,pay});
   P({node:src.id,title:'Transport: '+t.toUpperCase()+(segs.length>1?' segment '+(k+1)+'/'+segs.length:(t==='tcp'?' segment':' datagram')),cur:'L4 Transport',lay:layers(m,'t'),dec:att?[['Attempt',att+1]]:undefined});
   let at=src,first=1;
@@ -110,7 +103,7 @@ function plan(o){
    const rt=route(at,m.ip.ttl);if(!rt){fail(at,at.t==='pc'?'No default gateway for off-link destination':'No route to '+df.ip);return'drop'}
    const f=at.ifs[rt.ifi];
    P({node:at.id,title:first?'Network: next-hop selection':'Router: lookup and forward',cur:'L3 Network',m,dec:rt.dec});
-   const r=resolve(at,rt.ifi,rt.nh);if(!r){fail(at,'ARP timeout: '+rt.nh+' unreachable on eth'+rt.ifi);return'drop'}
+   const r=resolve(at,rt.ifi,rt.nh);if(!r){fail(at,'Next hop '+rt.nh+' is not reachable from eth'+rt.ifi+' (not connected, or different subnet)');return'drop'}
    m=build({eth:{dst:r.mac,src:f.mac},ip:{...m.ip},l4:{...m.l4},pay});
    P({node:at.id,title:'Data Link: Ethernet frame built',cur:'L2 Data Link',m,dec:[['Next hop IP',rt.nh],['Destination MAC',r.mac],['Source MAC',f.mac],['Egress','eth'+rt.ifi]]});
    if(!l2send(r.path,r.ls,m,{data:1}))return'lost';
@@ -134,10 +127,17 @@ function draw(){let h='';const rg={};S.nodes.forEach(n=>(rg[n.rg||'']=rg[n.rg||'
   h+=`<rect class="rg" x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" rx="14"/><text class="rl" x="${x0+8}" y="${y0+16}">${esc(r)}</text>`}
  for(const l of S.links){const A=N(l.a),B=N(l.b),c=`x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"`;h+=`<line class="lk ${l.m} ${sel&&sel.id===l.id?'sel':''}" ${c}/><line class="hit" data-l="${l.id}" ${c}/>`}
  const cur=PL.steps[PL.idx];
- for(const n of S.nodes)h+=`<g class="nd ${cur&&cur.node===n.id?'on':''} ${sel&&sel.id===n.id?'sel':''} ${lkFrom===n.id?'lf':''}" data-n="${n.id}" transform="translate(${n.x},${n.y})"><circle r="26"/><text class="ic" y="9">${ICON[n.t]}</text><text class="nl" y="46">${esc(n.name)}</text>${n.t==='pc'?`<text class="ip" y="59">${esc(n.ifs[0].ip)}</text>`:''}</g>`;
+ for(const n of S.nodes)h+=`<g class="nd ${cur&&cur.node===n.id?'on':''} ${sel&&sel.id===n.id?'sel':''} ${lkFrom===n.id?'lf':''}" data-n="${n.id}" transform="translate(${n.x},${n.y})"><circle r="26"/><g class="ico" transform="translate(-17,-17) scale(1.42)">${ICO[n.t]}</g><text class="nl" y="46">${esc(n.name)}</text>${n.t==='pc'?`<text class="ip" y="59">${esc(n.ifs[0].ip)}</text>`:''}</g>`;
  $('#gl').innerHTML=h}
 const rows=a=>'<table>'+a.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')+'</table>';
-function show(){const s=PL.steps[PL.idx],I=$('#insp');draw();chatR();
+function clearJourney(){pause();PL.steps=[];PL.idx=-1;tlR();tok(0,0,0);show()}
+function sumR(){const st=PL.steps,e=$('#sum');if(!st.length){e.innerHTML='';return}
+ const hops=st.filter(s=>s.from&&!s.lost),A0=hops.length&&hops[0].from,trips=[];let cur=[];
+ hops.forEach(s=>{if(s.from===A0&&cur.length){trips.push(cur);cur=[]}if(!cur.length)cur.push(s.from);cur.push(s.node)});trips.push(cur);
+ const dst=(st.find(s=>s.deliver)||{}).node,path=trips.find(t=>t[t.length-1]===dst)||trips.reduce((a,b)=>b.length>a.length?b:a,[]);
+ const ok=st.some(s=>s.deliver),fr=st.filter(s=>s.title.startsWith('Data Link')).length,re=st.filter(s=>s.title.startsWith('No acknowledgment')).length;
+ e.innerHTML=`<div class="sm"><b>Journey summary</b><span>Path: ${path.map(id=>esc((N(id)||{}).name||'?')).join(' → ')}</span><span>Hops: ${Math.max(0,path.length-1)}</span><span>Frames built: ${fr}</span>${re?`<span>Retransmissions: ${re}</span>`:''}<span>Time: ${st[st.length-1].t.toFixed(1)} ms</span><span class="${ok?'g':'r'}">${ok?'Delivered':'Not delivered'}</span></div>`}
+function show(){const s=PL.steps[PL.idx],I=$('#insp');draw();chatR();sumR();
  [...document.querySelectorAll('.chip')].forEach((c,i)=>{c.classList.toggle('on',i===PL.idx);if(i===PL.idx)c.scrollIntoView({block:'nearest',inline:'center'})});
  $('#log').innerHTML=PL.steps.slice(0,PL.idx+1).map(x=>`[${x.t.toFixed(1)} ms] ${esc((N(x.node)||{}).name)}: ${esc(x.title)}`).join('<br>');
  if(!s){I.innerHTML='<div class="m">Idle. Send a message to start.</div>';return}
@@ -164,7 +164,7 @@ function inp(l,a,v,t){return`<label>${l}<input ${a} value="${esc(v)}" ${t||''}><
 function cfgR(){const c=$('#cfg');
  if(!sel||(sel.k==='n'?!N(sel.id):!LK(sel.id))){c.innerHTML='<div class="m">Select a device or link</div>';return}
  if(sel.k==='l'){const l=LK(sel.id);c.innerHTML=`<h4>${esc(N(l.a).name)} ↔ ${esc(N(l.b).name)}</h4><label>Medium<select data-lf="m">${Object.entries(MED).map(([k,v])=>`<option value="${k}" ${k===l.m?'selected':''}>${v[0]}</option>`).join('')}</select></label>${inp('Delay (ms)','data-lf="d" type="number" step="any"',delay(l))}<button data-del="l">Disconnect</button>`;return}
- const n=N(sel.id),R=routes($('#mode').value);let h=`<h4>${ICON[n.t]} ${n.t==='pc'?'End device':n.t==='sw'?'Switch':n.t==='rt'?'Router':'Satellite'}</h4>${inp('Name','data-nf="name"',n.name)}<label>Region</label><div class="dd" id="ddR"></div><label>Connect to</label><div class="row" style="align-items:center;margin:0"><div class="dd" id="ddC"></div><button id="cbtn" type="button">Connect</button></div>`;
+ const n=N(sel.id),R=routes($('#mode').value);let h=`<h4 class="hd"><svg viewBox="0 0 24 24">${ICO[n.t]}</svg>${n.t==='pc'?'End device':n.t==='sw'?'Switch':n.t==='rt'?'Router':'Satellite'}</h4>${inp('Name','data-nf="name"',n.name)}<label>Region</label><div class="dd" id="ddR"></div><label>Connect to</label><div class="row" style="align-items:center;margin:0"><div class="dd" id="ddC"></div><button id="cbtn" type="button">Connect</button></div>`;
  if(n.t==='pc'||n.t==='rt')n.ifs.forEach((f,i)=>{const lk=S.links.find(l=>(l.a===n.id&&l.ai===i)||(l.b===n.id&&l.bi===i)),pe=lk?N(lk.a===n.id?lk.b:lk.a).name:'not connected';
   h+=`<div class="ly"><h4>eth${i} → ${esc(pe)}</h4>${inp('IP address'+(f.auto?' (auto)':''),`data-f="ip" data-i="${i}"`,f.ip)}${inp('Subnet mask',`data-f="mask" data-i="${i}"`,f.mask)}${inp('MAC address',`data-f="mac" data-i="${i}"`,f.mac)}</div>`});
  if(n.t==='pc')h+=inp('Default gateway'+(n.gwAuto?' (auto)':''),'data-nf="gw"',n.gw);
@@ -176,7 +176,7 @@ function fillSel(){const pcs=S.nodes.filter(n=>n.t==='pc');for(const id of['#src
 function tab(t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('act',b.dataset.t===t));['insp','cfg','enc','log'].forEach(x=>$('#'+x).hidden=x!==t)}
 const stat=x=>$('#st').textContent=x;
 function save(){try{localStorage.setItem('pjs2',JSON.stringify(S))}catch(e){}}
-function touch(){autoAll();ARP={};MT={};save();fillSel();draw();cfgR();chatR();barR()}
+function touch(){autoAll();MT={};save();fillSel();draw();cfgR();chatR();barR()}
 /* ---------- editing ---------- */
 const okm=f=>f&&okip(f.ip)&&okip(f.mask),linked=(id,i)=>S.links.some(l=>(l.a===id&&l.ai===i)||(l.b===id&&l.bi===i));
 const usedIps=ex=>S.nodes.flatMap(n=>n.ifs.filter(f=>f!==ex).map(f=>f.ip)).filter(Boolean);
@@ -210,7 +210,7 @@ const tOpts=rg=>[{v:'',t:'Not connected'},...S.nodes.filter(n=>n.rg===rg||n.t===
 function dd(id,get,val,fn,foot){const el=document.getElementById(id);if(!el)return;const o=get(),cur=o.find(x=>x.v===val)||o[0]||{v:'',t:'-'};el.dataset.v=cur.v;
  el.innerHTML=`<button class="ddb" type="button">${esc(cur.t)}</button><div class="ddm">${o.map(x=>`<button type="button" class="ddo ${x.v===cur.v?'on':''}" data-v="${esc(x.v)}">${esc(x.t)}</button>`).join('')}${foot?'<div class="ddn"><input placeholder="New region name" maxlength="24"><button type="button" class="ddadd">Add</button></div>':''}</div>`;
  const done=(v,nw)=>{el.classList.remove('open');fn(v,nw);if(document.getElementById(id)===el)dd(id,get,v,fn,foot)};
- el.onclick=e=>{const t=e.target;if(t.classList.contains('ddb')){document.querySelectorAll('.dd.open').forEach(x=>x!==el&&x.classList.remove('open'));el.classList.toggle('open')}else if(t.classList.contains('ddo'))done(t.dataset.v,0);else if(t.classList.contains('ddadd')){const v=el.querySelector('.ddn input').value.trim();if(v)done(v,1)}};
+ el.onclick=e=>{const t=e.target;if(t.classList.contains('ddb')){document.querySelectorAll('.dd.open').forEach(x=>x!==el&&x.classList.remove('open'));el.classList.toggle('open');const mm=el.querySelector('.ddm');mm.classList.remove('r');if(mm.getBoundingClientRect().right>document.documentElement.clientWidth-6)mm.classList.add('r')}else if(t.classList.contains('ddo'))done(t.dataset.v,0);else if(t.classList.contains('ddadd')){const v=el.querySelector('.ddn input').value.trim();if(v)done(v,1)}};
  el.onkeydown=e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')el.querySelector('.ddadd').click()}}
 document.addEventListener('click',e=>{if(!e.target.closest('.dd'))document.querySelectorAll('.dd.open').forEach(x=>x.classList.remove('open'))});
 function barR(){if(!regions().includes(B.rg))B.rg=regions()[0]||'Region 1';if(!tOpts(B.rg).some(o=>o.v===B.to))B.to='';
@@ -246,7 +246,7 @@ function def(){S.nodes=[];S.links=[];S.seq=1;S.mc=1;S.cfg={satMs:120};S.regions=
 function load(){try{const j=JSON.parse(localStorage.getItem('pjs2'));if(j&&j.nodes){Object.assign(S,j);return 1}}catch(e){}return 0}
 /* ---------- playback ---------- */
 const tok=(x,y,v)=>{const e=$('#tok');e.setAttribute('cx',x);e.setAttribute('cy',y);e.style.display=v?'block':'none'};
-async function go(i,an,my){const s=PL.steps[i],tg=N(s.lost?s.to:s.node);
+async function go(i,an,my){const s=PL.steps[i],tg=s&&N(s.lost?s.to:s.node);if(!tg)return;
  if(an&&s.from){const a=N(s.from),d=900/PL.spd;await new Promise(r=>{const t0=performance.now(),f=t=>{if(my!==PL.run){r();return}const k=Math.min(1,(t-t0)/d),kk=s.lost?k*.55:k;tok(a.x+(tg.x-a.x)*kk,a.y+(tg.y-a.y)*kk,1);k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)});if(my!==PL.run)return}
  PL.idx=i;const n=N(s.node);s.lost?tok(0,0,0):tok(n.x,n.y,1);show();stat(s.title)}
 function ctlR(){const e=PL.idx>=0&&PL.idx<PL.steps.length-1;$('#pp').textContent=PL.playing?'Pause':e?'Resume':'Play'}
@@ -256,6 +256,7 @@ async function play(){if(PL.playing||!PL.steps.length)return;if(PL.idx>=PL.steps
 const pause=()=>{PL.run++;PL.playing=false;ctlR()};
 function send(){pause();const o={src:$('#src').value,dst:$('#dst').value,text:$('#msg').value,proto:$('#proto').value,mode:$('#mode').value,mss:+$('#mss').value,loss:$('#loss').checked,dns:$('#dns').checked};
  if(!o.text.trim()){stat('Enter a message');return}if(!o.src||!o.dst||o.src===o.dst){stat('Select two different devices');return}
+ const nb=new TextEncoder().encode(o.text).length;if(nb>20000){stat('Message too long (max 20000 bytes)');return}if(o.proto==='tcp'&&Math.ceil(nb/Math.max(4,o.mss|0||1460))>40){stat('Too many segments (max 40). Increase Max data per segment.');return}
  S.cfg.satMs=+$('#satms').value||120;lastTxt=o.text;const r=plan(o);PL.steps=r.st;PL.idx=-1;curJ=++JID;
  MSGS.push({f:o.src,t:o.dst,x:o.text,j:curJ,ok:r.ok,di:r.st.findIndex(s=>s.deliver),tm:new Date().toTimeString().slice(0,5)});
  $('#msg').value='';tlR();tok(0,0,0);show();encR();play()}
@@ -274,14 +275,14 @@ $('#brs').onclick=()=>{def();sel=null;PL.steps=[];PL.idx=-1;MSGS=[];tlR();tok(0,
 $('#cfg').addEventListener('change',e=>{const d=e.target.dataset,v=e.target.value.trim();if(!d.nf&&!d.f&&!d.lf)return;
  if(d.nf){N(sel.id)[d.nf]=v;if(d.nf==='gw')N(sel.id).gwAuto=(v==='')}else if(d.f){const f=N(sel.id).ifs[+d.i];f[d.f]=v;f.auto=(d.f==='ip'&&v==='')}else if(d.lf){const l=LK(sel.id);if(d.lf==='d')l.d=+v;else{l.m=v;l.d=null}}touch()});
 $('#cfg').addEventListener('click',e=>{if(e.target.id==='cbtn'){if(CB.to){const r=connect(sel.id,CB.to,B.cab);CB.to='';if(r)stat(r)}return}const d=e.target.dataset.del;if(!d)return;
- if(d==='l')S.links=S.links.filter(l=>l.id!==sel.id);else{S.links=S.links.filter(l=>l.a!==sel.id&&l.b!==sel.id);S.nodes=S.nodes.filter(n=>n.id!==sel.id)}sel=null;touch()});
+ if(d==='l')S.links=S.links.filter(l=>l.id!==sel.id);else{S.links=S.links.filter(l=>l.a!==sel.id&&l.b!==sel.id);S.nodes=S.nodes.filter(n=>n.id!==sel.id)}sel=null;touch();clearJourney()});
 $('#tabs').onclick=e=>{if(e.target.dataset.t)tab(e.target.dataset.t)};
 $('#tl').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;pause();go(+i,0,PL.run)};
 $('#pp').onclick=()=>PL.playing?pause():play();
 $('#nx').onclick=()=>{pause();if(PL.idx<PL.steps.length-1)go(PL.idx+1,0,PL.run)};
 $('#pv').onclick=()=>{pause();if(PL.idx>0)go(PL.idx-1,0,PL.run);else{PL.idx=-1;tok(0,0,0);show()}};
 $('#rst').onclick=()=>{pause();PL.idx=-1;tok(0,0,0);show();ctlR()};
-$('#sp').oninput=e=>{PL.spd=+e.target.value;$('#spv').textContent=PL.spd+'×'};
+
 $('#send').onclick=send;$('#msg').oninput=encR;
 $('#v1').onclick=()=>{vw='src';$('#v1').classList.add('act');$('#v2').classList.remove('act');chatR()};
 $('#v2').onclick=()=>{vw='dst';$('#v2').classList.add('act');$('#v1').classList.remove('act');chatR()};
