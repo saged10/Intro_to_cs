@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Packet Journey Simulator</title>
+<meta name="claude:search" content="Interactive browser network simulator with a WhatsApp-style chat. Build a topology of PCs, switches, routers and a satellite, send a message over TCP, UDP or QUIC and step through ARP, routing, Ethernet frames, headers and bitstream. Similar to Cisco Packet Tracer plus Wireshark.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Manrope:wght@400;700&display=swap"><link rel="stylesheet" href="style.css">
+</head><body>
+<header><b>Packet Journey Simulator</b>
+<div class="addbar"><span class="ai"><i>Device type</i><div class="dd" id="ddType"></div></span><span class="ai"><i>Region</i><div class="dd" id="ddReg"></div></span><span class="ai"><i>Connect to</i><div class="dd" id="ddTo"></div></span><span class="ai"><i>Cable</i><div class="dd" id="ddCab"></div></span><button id="addbtn" class="act">Add device</button></div>
+<div class="tools"><button id="lkb">Link mode: off</button><button id="bsave">Save</button><button id="bload">Load</button><button id="brs">Reset</button></div></header>
+<main>
+<section>
+<svg id="svg" viewBox="0 0 1000 560"><g id="gl"></g><circle id="tok" r="9"/></svg>
+<div id="ctl"><button id="pv">Prev</button><button id="pp">Play</button><button id="nx">Next</button><button id="rst">Restart</button>
+<label>Speed <input id="sp" type="range" min=".25" max="4" step=".25" value="1"> <b id="spv">1×</b></label></div>
+<div id="st">Ready</div><div id="tl"></div>
+</section>
+<section>
+<div class="row"><label>Source<select id="src"></select></label><label>Destination<select id="dst"></select></label>
+<label>Transport<select id="proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
+<input type="hidden" id="mode" value="terr">
+</div><details><summary>Advanced options</summary><div class="row" style="margin-top:6px"><label>Max data per segment (bytes)<input id="mss" type="number" value="1460" min="4" style="width:80px"></label><input type="hidden" id="satms" value="120"><label style="flex-direction:row"><input type="checkbox" id="loss"> Simulate loss</label><label style="flex-direction:row"><input type="checkbox" id="dns"> Resolve hostname (DNS)</label></div></details>
+<div class="tabs"><button id="v1" class="act">Source chat</button><button id="v2">Destination chat</button><span class="m" id="ch" style="align-self:center"></span></div>
+<div id="msgs"></div>
+<div class="row" style="margin-top:6px"><textarea id="msg" dir="auto" placeholder="Type a message"></textarea><button id="send" class="act">Send</button></div>
+<div class="tabs" id="tabs"><button data-t="insp" class="act">Inspector</button><button data-t="cfg">Config</button><button data-t="enc">Encoding</button></div>
+<div class="pn" id="insp"></div><div class="pn" id="cfg" hidden></div><div class="pn" id="enc" hidden></div><div class="pn mono" id="log" hidden></div>
+</section></main>
+<footer class="credits"><p class="cr-label">Students’ Work</p><ul><li>Saged Medhat</li></ul></footer>
+<script src="app.js"></script></body></html>
